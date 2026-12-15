@@ -1,0 +1,5 @@
+# Batch files must use CRLF so cmd.exe parses them correctly.
+*.bat text eol=crlf
+
+# Shell scripts must use LF.
+*.sh text eol=lf

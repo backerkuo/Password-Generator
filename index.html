@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>密碼產生器</title>
+  <meta name="description" content="以主密碼與帳號即時推導密碼的離線網頁工具，不儲存任何密碼。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%90%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🔐</div>
+      <div>
+        <h1>密碼產生器</h1>
+        <p>主密碼 ＋ 服務 ＋ 帳號，即時推導；不儲存任何密碼。</p>
+      </div>
+    </div>
+
+    <div class="master-card">
+      <label class="label" for="masterInput">主密碼</label>
+      <div class="master-row">
+        <input id="masterInput" type="password" autocomplete="off" spellcheck="false" placeholder="輸入主密碼">
+        <button id="toggleMasterBtn" class="btn icon" type="button" title="顯示／隱藏主密碼" aria-label="顯示或隱藏主密碼">顯示</button>
+        <button id="lockBtn" class="btn" type="button">鎖定</button>
+      </div>
+      <p id="masterStatus" class="status">主密碼只存在記憶體，關閉頁面即清除。</p>
+    </div>
+
+    <button id="themeBtn" class="btn icon theme-btn" type="button" title="切換深色模式" aria-label="切換深色模式">🌙</button>
+  </header>
+
+  <main class="container">
+    <div id="cryptoWarning" class="warning" hidden>
+      此瀏覽器環境無法使用 Web Crypto，密碼推導不會運作。請用 <code>run.bat</code> 以 localhost 開啟。
+    </div>
+
+    <section class="toolbar" aria-label="帳號工具列">
+      <input id="searchInput" class="search" type="search" placeholder="搜尋服務、帳號或備註…" autocomplete="off">
+      <div class="toolbar-actions">
+        <button id="addBtn" class="btn primary" type="button">＋ 新增帳號</button>
+        <button id="exportBtn" class="btn" type="button">匯出備份</button>
+        <button id="importBtn" class="btn" type="button">匯入備份</button>
+        <input id="importFile" type="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+
+    <div id="listHeader" class="list-header" aria-hidden="true">
+      <span>服務與帳號</span>
+      <span>密碼</span>
+      <span>操作</span>
+    </div>
+
+    <section id="accountList" class="account-list" aria-live="polite"></section>
+
+    <section id="emptyState" class="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">🗝️</div>
+      <h2 id="emptyTitle">還沒有任何帳號</h2>
+      <p id="emptyText">輸入主密碼後，按「新增帳號」建立第一個項目。</p>
+    </section>
+
+    <p id="countLabel" class="count"></p>
+
+    <details class="help">
+      <summary>運作方式與安全說明</summary>
+      <div class="help-body">
+        <p>
+          每組密碼由「主密碼 ＋ 服務名稱 ＋ 帳號 ＋ 字元設定 ＋ 版本」經 PBKDF2（30 萬次）與
+          HMAC-SHA256 即時推導。網頁不儲存任何密碼，只在這個瀏覽器的 localStorage 保存服務名稱、
+          帳號與規則。
+        </p>
+        <ul>
+          <li>同一組主密碼與相同設定會得到相同密碼，換電腦也能重新算出。</li>
+          <li>忘記主密碼無法救援，請自行妥善保管。</li>
+          <li>網站要求更換密碼時，把該帳號的「版本」加 1 即可。</li>
+          <li>清除瀏覽器資料會清掉帳號清單（密碼仍可重算），建議定期匯出備份。</li>
+          <li>請用 <code>run.bat</code> 以 localhost 開啟，瀏覽器才允許使用 Web Crypto。</li>
+        </ul>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="editorDialog" class="editor-dialog">
+    <form id="editorForm" autocomplete="off" novalidate>
+      <div class="dialog-head">
+        <h2 id="editorTitle">新增帳號</h2>
+        <button type="button" id="closeEditorBtn" class="btn icon" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="dialog-body">
+        <div class="grid-2">
+          <label class="field">
+            <span>服務名稱</span>
+            <input id="fName" type="text" maxlength="60" placeholder="例如 Google" required>
+          </label>
+          <label class="field">
+            <span>帳號</span>
+            <input id="fAccount" type="text" maxlength="120" placeholder="例如 user@gmail.com" required>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>密碼長度：<strong id="fLengthValue">16</strong> 字元</span>
+          <input id="fLength" type="range" min="8" max="64" step="1" value="16">
+        </label>
+
+        <fieldset class="charsets">
+          <legend>包含字元</legend>
+          <label><input id="fLower" type="checkbox" checked> 小寫 a–z</label>
+          <label><input id="fUpper" type="checkbox" checked> 大寫 A–Z</label>
+          <label><input id="fDigits" type="checkbox" checked> 數字 0–9</label>
+          <label><input id="fSymbols" type="checkbox" checked> 符號</label>
+        </fieldset>
+
+        <label class="check-line">
+          <input id="fAmbiguous" type="checkbox" checked> 排除易混淆字元（0 O 1 l I |）
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>版本</span>
+            <input id="fCounter" type="number" min="1" max="9999" step="1" value="1">
+          </label>
+          <label class="field">
+            <span>備註</span>
+            <input id="fNote" type="text" maxlength="200" placeholder="選填">
+          </label>
+        </div>
+
+        <div class="preview">
+          <span class="preview-label">預覽</span>
+          <code id="fPreview">請先輸入主密碼</code>
+          <span id="fStrength" class="badge"></span>
+        </div>
+        <p class="field-hint">服務名稱與帳號會參與計算；修改它們會產生不同的密碼。網站要求換密碼時，把「版本」加 1。</p>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" id="cancelEditBtn" class="btn">取消</button>
+        <button type="submit" class="btn primary">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
